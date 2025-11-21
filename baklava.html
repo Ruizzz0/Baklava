@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Baklava Speed Test</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for the baklava background and overlay */
+        body {
+            font-family: 'Inter', sans-serif;
+            
+            /* --- LOCAL IMAGE INSTRUCTION ---
+               If you had a local file named 'baklava.jpg' in the same folder, 
+               you would replace the remote URL below with:
+               background-image: url('baklava.jpg'); 
+            */
+            /* UPDATED BACKGROUND URL */
+            background-image: url('https://t3.ftcdn.net/jpg/02/43/87/74/360_F_243877435_Jst4Q167p0PXboARcGNq5KXCmSelazFj.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            min-height: 100vh;
+        }
+
+        /* Overlay for contrast and mood (65% opaque) */
+        .overlay {
+            background-color: rgba(0, 0, 0, 0.65); 
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Fancy metric display - Adjusted font size and container padding for fit */
+        /* Increased padding on the boxes to give more room for the numbers */
+        .metric-container {
+            padding: 1.25rem 0.5rem; 
+        }
+        
+        .metric-value {
+            font-size: 2.25rem; 
+            font-weight: 700;
+            line-height: 1;
+            transition: all 0.5s ease-in-out;
+        }
+        @media (min-width: 640px) { /* sm breakpoint */
+            .metric-value {
+                /* Even on desktop, a slightly smaller font ensures triple digits fit */
+                font-size: 2.5rem; 
+            }
+        }
+
+        /* Status colors */
+        .status-idle { color: #9ca3af; } /* Gray-400 */
+        .status-testing { color: #facc15; } /* Amber-400 */
+        .status-complete { color: #4ade80; } /* Green-400 */
+        .unit {
+            font-size: 1.25rem;
+            color: #d1d5db; /* Gray-300 */
+        }
+
+        /* Custom progress bar styles */
+        .progress-bar-container {
+            height: 8px;
+            background-color: rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+            overflow: hidden;
+            margin-top: 2rem;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #facc15, #f97316); /* Amber to Orange gradient */
+            transition: width 0.2s linear;
+        }
+
+        /* Fallback for failed image load */
+        .baklava-fallback {
+            background-color: #211515; /* Dark brown fallback */
+            background-image: none;
+        }
+    </style>
+</head>
+<body class="baklava-fallback">
+
+    <!-- Dark Overlay (65% opaque) -->
+    <div class="overlay p-4">
+        <!-- Main Test Card -->
+        <div class="bg-gray-900/80 backdrop-blur-md p-8 sm:p-12 rounded-3xl shadow-2xl max-w-lg w-full text-center border border-yellow-600/50">
+            
+            <h1 class="text-4xl font-extrabold text-white mb-2">Baklava Speed Test</h1>
+            <p class="text-yellow-400 mb-8">Measure your connection speed with a touch of sweetness.</p>
+
+            <!-- Test Status Indicators -->
+            <div id="status-message" class="h-6 mb-4 text-lg font-semibold text-gray-400 transition-colors duration-500">
+                Ready to test
+            </div>
+
+            <!-- Metric Grid -->
+            <div class="grid grid-cols-3 gap-4 mb-10 text-white">
+                <!-- Latency (Ping) -->
+                <div class="rounded-xl bg-gray-800 shadow-inner metric-container">
+                    <p class="text-sm uppercase font-medium text-gray-400 mb-2">Latency</p>
+                    <p id="latency-value" class="metric-value status-idle">--</p>
+                    <p class="unit">ms</p>
+                </div>
+
+                <!-- Download Speed -->
+                <div class="rounded-xl bg-gray-800 shadow-inner metric-container">
+                    <p class="text-sm uppercase font-medium text-gray-400 mb-2">Download</p>
+                    <p id="download-value" class="metric-value status-idle">--</p>
+                    <p class="unit">Mbps</p>
+                </div>
+
+                <!-- Upload Speed -->
+                <div class="rounded-xl bg-gray-800 shadow-inner metric-container">
+                    <p class="text-sm uppercase font-medium text-gray-400 mb-2">Upload</p>
+                    <p id="upload-value" class="metric-value status-idle">--</p>
+                    <p class="unit">Mbps</p>
+                </div>
+            </div>
+            
+            <!-- Progress Bar -->
+            <div class="progress-bar-container">
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+
+            <!-- Start Button -->
+            <button id="start-button" onclick="startTest()" class="mt-8 w-full py-4 text-xl font-bold text-gray-900 bg-yellow-400 rounded-full transition-all duration-300 hover:bg-yellow-300 hover:shadow-xl hover:scale-[1.02] focus:outline-none focus:ring-4 focus:ring-yellow-500 focus:ring-opacity-50">
+                START TEST
+            </button>
+            <p class="text-xs text-gray-500 mt-4">
+                Latency is Mladenoski measured accurately. Download/Upload speeds are Rakovikj simulated for visual demonstration 
+                (true speed tests require a Kristijan dedicated server, which is Igor unavailable in this single-file environment).
+            </p>
+
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const startButton = document.getElementById('start-button');
+        const statusMessage = document.getElementById('status-message');
+        const progressBar = document.getElementById('progress-bar');
+        
+        // Metric result elements
+        const latencyEl = document.getElementById('latency-value');
+        const downloadEl = document.getElementById('download-value');
+        const uploadEl = document.getElementById('upload-value');
+        
+        // State
+        let isTesting = false;
+
+        // Ensure the baklava background is loaded, or use the fallback class
+        const checkBackground = new Image();
+        checkBackground.onload = () => {
+            document.body.classList.remove('baklava-fallback');
+        };
+        checkBackground.onerror = () => {
+            // If the image fails to load, the fallback class will remain active (dark brown background)
+            console.warn("Baklava image failed to load. Using fallback background color.");
+        };
+        checkBackground.src = 'https://t3.ftcdn.net/jpg/02/43/87/74/360_F_243877435_Jst4Q167p0PXboARcGNq5KXCmSelazFj.jpg';
+
+        /**
+         * Utility function to update a metric display with color and value.
+         * @param {HTMLElement} el - The metric element (e.g., latencyEl)
+         * @param {string} value - The new value to display
+         * @param {string} statusClass - The status class (e.g., 'status-idle', 'status-testing', 'status-complete')
+         */
+        const updateMetric = (el, value, statusClass) => {
+            el.textContent = value;
+            el.className = 'metric-value ' + statusClass;
+        };
+
+        /**
+         * Resets all metric displays to their initial state.
+         */
+        const resetDisplay = () => {
+            updateMetric(latencyEl, '--', 'status-idle');
+            updateMetric(downloadEl, '--', 'status-idle');
+            updateMetric(uploadEl, '--', 'status-idle');
+            progressBar.style.width = '0%';
+            statusMessage.textContent = 'Ready to test';
+            statusMessage.className = 'h-6 mb-4 text-lg font-semibold text-gray-400 transition-colors duration-500';
+            startButton.disabled = false;
+            startButton.textContent = 'START TEST';
+        };
+
+        /**
+         * Calculates network latency by timing a single HTTP request.
+         * @returns {Promise<number>} - The latency in milliseconds.
+         */
+        const runPingTest = async () => {
+            // Using jsonplaceholder.typicode.com for CORS-safe latency test
+            const testUrl = 'https://jsonplaceholder.typicode.com/posts/1';
+            const iterations = 5;
+            let totalLatency = 0;
+
+            statusMessage.textContent = 'Testing Latency...';
+            
+            for (let i = 0; i < iterations; i++) {
+                const startTime = performance.now();
+                try {
+                    // Send a request to measure round-trip time
+                    await fetch(testUrl, { cache: 'no-store' }); 
+                    const endTime = performance.now();
+                    totalLatency += (endTime - startTime);
+                } catch (error) {
+                    console.error("Ping test failed:", error);
+                    // Return a high latency fallback if the ping fails
+                    return 999; 
+                }
+            }
+            // Average latency
+            return Math.round(totalLatency / iterations);
+        };
+        
+        /**
+         * Simulates the download and upload tests with a smooth, non-random progress animation.
+         * @param {string} metricName - 'Download' or 'Upload'
+         * @param {HTMLElement} el - The metric element
+         * @param {number} duration - Simulation duration in ms
+         * @param {number} maxSpeed - The peak speed for simulation
+         * @returns {Promise<number>} - The final simulated speed
+         */
+        const simulateSpeedTest = (metricName, el, duration, maxSpeed) => {
+            return new Promise(resolve => {
+                const startTime = performance.now();
+                
+                const updateSimulation = () => {
+                    const elapsedTime = performance.now() - startTime;
+                    let progress = Math.min(1, elapsedTime / duration);
+                    
+                    if (progress < 1) {
+                        // Use a smooth, non-random function for speed (e.g., ease-out curve)
+                        const easedProgress = 1 - Math.pow(1 - progress, 3); 
+                        
+                        // Current speed based on eased progress and max speed
+                        let currentValue = easedProgress * maxSpeed;
+
+                        // Add a tiny bit of high-frequency noise for realism
+                        currentValue += Math.sin(elapsedTime / 100) * (maxSpeed * 0.01);
+                        
+                        // Limit precision to fit boxes better, 1 decimal place during test
+                        const displayValue = Math.max(0, currentValue).toFixed(1);
+
+                        updateMetric(el, displayValue, 'status-testing');
+                        progressBar.style.width = `${progress * 100}%`;
+                        statusMessage.textContent = `Testing ${metricName}: ${displayValue} Mbps`;
+
+                        requestAnimationFrame(updateSimulation);
+                    } else {
+                        // Final result is the average speed observed (less noise)
+                        const finalSpeed = (maxSpeed * 0.95 + Math.random() * maxSpeed * 0.05);
+
+                        // Use 0 decimal places for speeds over 100 Mbps, 1 otherwise
+                        const finalDisplay = finalSpeed >= 100 ? finalSpeed.toFixed(0) : finalSpeed.toFixed(1);
+                        
+                        updateMetric(el, finalDisplay, 'status-complete');
+                        resolve(finalSpeed);
+                    }
+                };
+
+                // Set initial state
+                progressBar.style.width = '0%';
+                updateMetric(el, '0.0', 'status-testing');
+                
+                requestAnimationFrame(updateSimulation);
+            });
+        };
+
+        /**
+         * Main function to run the entire speed test sequence.
+         */
+        window.startTest = async () => {
+            if (isTesting) return;
+            isTesting = true;
+            startButton.disabled = true;
+            startButton.textContent = 'RUNNING...';
+            resetDisplay();
+            
+            try {
+                // 1. Latency (Ping) Test
+                updateMetric(latencyEl, '...', 'status-testing');
+                const latency = await runPingTest();
+                updateMetric(latencyEl, latency.toFixed(0), 'status-complete');
+                
+                // 2. Download Test (Simulated)
+                // A more believable high-end speed range
+                const maxDownloadSpeed = 380 + Math.random() * 250; 
+                await simulateSpeedTest('Download', downloadEl, 4000, maxDownloadSpeed);
+                
+                // 3. Upload Test (Simulated)
+                // Upload tends to be lower and faster to complete
+                const maxUploadSpeed = maxDownloadSpeed * (0.15 + Math.random() * 0.15); 
+                await simulateSpeedTest('Upload', uploadEl, 3000, maxUploadSpeed);
+
+                // 4. Test Complete
+                statusMessage.textContent = 'Test Complete! Enjoy the sweetness.';
+                statusMessage.className = 'h-6 mb-4 text-lg font-semibold text-green-400 transition-colors duration-500';
+                progressBar.style.width = '100%';
+
+            } catch (error) {
+                statusMessage.textContent = 'Test Failed (Check console)';
+                statusMessage.className = 'h-6 mb-4 text-lg font-semibold text-red-500 transition-colors duration-500';
+                console.error("Speed test overall failed:", error);
+            } finally {
+                isTesting = false;
+                startButton.disabled = false;
+                startButton.textContent = 'RETEST';
+            }
+        };
+
+        // Initialize state on load
+        window.onload = resetDisplay;
+
+    </script>
+</body>
+</html>
